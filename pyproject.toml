@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-eval-qa-toolkit"
+version = "0.1.0"
+description = "LLM prompt evaluation and automated QA testing for AI workflows"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Talha Shahnawaz" }]
+keywords = ["llm", "evaluation", "qa", "prompts", "localisation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/talhasportfolio-oss/ai-eval-qa-toolkit"
+Repository = "https://github.com/talhasportfolio-oss/ai-eval-qa-toolkit"
+
+[project.scripts]
+ai-eval-qa = "ai_eval_qa.cli:console_main"
+
+[tool.setuptools.packages.find]
+include = ["ai_eval_qa*"]
