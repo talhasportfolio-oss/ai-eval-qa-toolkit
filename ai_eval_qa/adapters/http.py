@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from ai_eval_qa.errors import AdapterError
+from ai_eval_qa.errors import AdapterError, TransientHTTPError
 
 
 def post_json(
@@ -24,7 +24,11 @@ def post_json(
             raw = response.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")[:500]
-        raise AdapterError(f"HTTP {exc.code} from {url}: {detail}") from exc
+        message = f"HTTP {exc.code} from {url}: {detail}"
+        # 429 and 5xx are the ones the live adapters retry. Anything else is final.
+        if exc.code == 429 or 500 <= exc.code <= 599:
+            raise TransientHTTPError(exc.code, message) from exc
+        raise AdapterError(message) from exc
     except urllib.error.URLError as exc:
         raise AdapterError(f"Request to {url} failed: {exc.reason}") from exc
     try:

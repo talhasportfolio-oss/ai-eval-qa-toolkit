@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from ai_eval_qa.adapters.base import ModelAdapter, estimate_tokens
 from ai_eval_qa.adapters.http import post_json
+from ai_eval_qa.adapters.retry import call_with_retry
 from ai_eval_qa.errors import AdapterError
 from ai_eval_qa.models import ModelResponse, TestCase
 
@@ -32,6 +33,9 @@ class AnthropicAdapter(ModelAdapter):
         max_tokens: int = 1024,
         transport: Transport | None = None,
         base_url: str = "https://api.anthropic.com/v1/messages",
+        max_retries: int = 2,
+        retry_base_delay: float = 0.5,
+        sleep: Callable[[float], None] | None = None,
     ) -> None:
         resolved = api_key if api_key is not None else os.environ.get("ANTHROPIC_API_KEY", "")
         if not resolved:
@@ -40,8 +44,15 @@ class AnthropicAdapter(ModelAdapter):
         self.model = model or self.default_model
         self.timeout = timeout
         self.max_tokens = max_tokens
+        if max_retries < 0:
+            raise AdapterError("max_retries cannot be negative.")
+        if retry_base_delay < 0:
+            raise AdapterError("retry_base_delay cannot be negative.")
         self.transport = transport or post_json
         self.base_url = base_url
+        self.max_retries = max_retries
+        self.retry_base_delay = retry_base_delay
+        self.sleep = time.sleep if sleep is None else sleep
 
     def complete(
         self,
@@ -64,7 +75,16 @@ class AnthropicAdapter(ModelAdapter):
             "Content-Type": "application/json",
         }
         started = time.perf_counter()
-        body = self.transport(self.base_url, headers, payload, self.timeout)
+        body = call_with_retry(
+            self.transport,
+            self.base_url,
+            headers,
+            payload,
+            self.timeout,
+            max_retries=self.max_retries,
+            base_delay=self.retry_base_delay,
+            sleep=self.sleep,
+        )
         latency_ms = round((time.perf_counter() - started) * 1000, 3)
         text = _message_text(body)
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}

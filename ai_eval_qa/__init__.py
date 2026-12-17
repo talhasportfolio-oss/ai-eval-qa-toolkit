@@ -6,7 +6,7 @@ evaluators. The mock adapter exercises the full path without an API key.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from ai_eval_qa.adapters import MockAdapter, create_adapter
 from ai_eval_qa.errors import AdapterError, SuiteError

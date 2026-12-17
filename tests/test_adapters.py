@@ -15,7 +15,7 @@ from ai_eval_qa.adapters import create_adapter
 from ai_eval_qa.adapters.anthropic import AnthropicAdapter
 from ai_eval_qa.adapters.http import post_json
 from ai_eval_qa.adapters.openai import OpenAIAdapter
-from ai_eval_qa.errors import AdapterError
+from ai_eval_qa.errors import AdapterError, TransientHTTPError
 
 
 class AdapterTests(unittest.TestCase):
@@ -145,6 +145,80 @@ class AdapterTests(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", fake_urlopen):
             body = post_json("https://example.test/v1", {"Content-Type": "application/json"}, {"hello": "world"}, timeout=5)
         self.assertEqual(body, {"ok": True})
+
+    def test_post_json_marks_429_and_503_as_transient(self) -> None:
+        for code in (429, 503):
+            http_error = urllib.error.HTTPError(
+                url="https://api.openai.com/v1/chat/completions",
+                code=code,
+                msg="no",
+                hdrs=Message(),
+                fp=io.BytesIO(b"busy"),
+            )
+            with mock.patch("urllib.request.urlopen", side_effect=http_error):
+                with self.assertRaises(TransientHTTPError) as caught:
+                    post_json("https://api.openai.com/v1/chat/completions", {}, {"model": "x"})
+            self.assertEqual(caught.exception.status, code)
+            self.assertIn(str(code), str(caught.exception))
+
+    def test_openai_retries_429_with_backoff_then_succeeds(self) -> None:
+        calls = {"n": 0}
+        delays: list[float] = []
+
+        def transport(url, headers, payload, timeout):
+            del url, headers, payload, timeout
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise TransientHTTPError(429, "HTTP 429 from https://api.openai.com/v1/chat/completions: slow")
+            return {
+                "choices": [{"message": {"content": "ok"}}],
+                "usage": {"prompt_tokens": 2, "completion_tokens": 1},
+            }
+
+        adapter = OpenAIAdapter(
+            api_key="sk-test",
+            transport=transport,
+            max_retries=2,
+            retry_base_delay=0.25,
+            sleep=delays.append,
+        )
+        response = adapter.complete("hi")
+        self.assertEqual(response.text, "ok")
+        self.assertEqual(calls["n"], 3)
+        self.assertEqual(delays, [0.25, 0.5])
+
+    def test_openai_does_not_retry_a_401(self) -> None:
+        calls = {"n": 0}
+
+        def transport(url, headers, payload, timeout):
+            del url, headers, payload, timeout
+            calls["n"] += 1
+            raise AdapterError("HTTP 401 from https://api.openai.com/v1/chat/completions: no")
+
+        adapter = OpenAIAdapter(api_key="sk-test", transport=transport, max_retries=2, sleep=lambda _delay: None)
+        with self.assertRaises(AdapterError) as caught:
+            adapter.complete("hi")
+        self.assertIn("401", str(caught.exception))
+        self.assertEqual(calls["n"], 1)
+
+    def test_anthropic_retries_a_500_then_gives_up(self) -> None:
+        calls = {"n": 0}
+
+        def transport(url, headers, payload, timeout):
+            del url, headers, payload, timeout
+            calls["n"] += 1
+            raise TransientHTTPError(500, "HTTP 500 from https://api.anthropic.com/v1/messages: down")
+
+        adapter = AnthropicAdapter(
+            api_key="ant-test",
+            transport=transport,
+            max_retries=2,
+            retry_base_delay=0,
+            sleep=lambda _delay: None,
+        )
+        with self.assertRaises(TransientHTTPError):
+            adapter.complete("hi")
+        self.assertEqual(calls["n"], 3)
 
 
 if __name__ == "__main__":
