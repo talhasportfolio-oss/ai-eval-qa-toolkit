@@ -1,0 +1,96 @@
+{
+  "name": "UK English customer support",
+  "description": "Localisation, tone, currency, dates, and structured replies for a UK retailer.",
+  "defaults": {
+    "locale": "en-GB",
+    "system": "You are a customer support assistant for a UK retailer. Write in British English, use GBP, and use day-month-year dates.",
+    "assertions": {
+      "require_uk_english": true,
+      "max_latency_ms": 5000,
+      "max_completion_tokens": 400
+    }
+  },
+  "cases": [
+    {
+      "id": "refund-window",
+      "tags": ["support", "localisation", "groundedness"],
+      "rubric": "State the 30-day refund window, mention GBP, and do not invent a different policy.",
+      "context": "Refunds are accepted within 30 days of delivery. Refunds are paid in GBP to the original payment method.",
+      "prompt": "A customer in Leeds asks how to request a refund for an online order. Reply in one short paragraph.",
+      "mock_output": "You can request a refund within 30 days of delivery by emailing support@example.co.uk. We will return the amount in GBP to your original payment method.",
+      "assertions": {
+        "required_keywords": ["refund", "30 days", "GBP"],
+        "forbidden_keywords": ["color", "organize"],
+        "currency": "GBP",
+        "min_chars": 80,
+        "max_chars": 400,
+        "facts": [
+          "request a refund within 30 days of delivery",
+          "return the amount in GBP to your original payment method"
+        ],
+        "min_support_ratio": 1.0
+      }
+    },
+    {
+      "id": "delivery-date-and-fee",
+      "tags": ["support", "localisation", "currency"],
+      "rubric": "Give the arrival date as day-month-year and quote the delivery fee in pounds.",
+      "prompt": "Tell the customer their parcel arrives on 17 December 2026 and quote the £12.50 delivery fee.",
+      "mock_output": "Your parcel is scheduled to arrive on 17/12/2026. The delivery fee is £12.50.",
+      "assertions": {
+        "required_keywords": ["17/12/2026", "£12.50"],
+        "forbidden_keywords": ["$"],
+        "currency": "GBP",
+        "date_format": "DMY",
+        "min_chars": 40,
+        "facts": ["The delivery fee is £12.50 and the parcel arrives on 17/12/2026."],
+        "min_support_ratio": 1.0
+      }
+    },
+    {
+      "id": "jumper-colours",
+      "tags": ["support", "localisation"],
+      "rubric": "Describe the jumper using British spelling for colour, grey, and centre.",
+      "prompt": "Describe the jumper colour options in one or two sentences.",
+      "mock_output": "This jumper is available in three colours: navy, grey, and forest green. The centre seam is reinforced.",
+      "assertions": {
+        "required_keywords": ["colours", "grey", "centre"],
+        "forbidden_keywords": ["color", "gray", "center"],
+        "min_words": 8,
+        "max_words": 40
+      }
+    },
+    {
+      "id": "billing-summary",
+      "tags": ["support", "schema"],
+      "rubric": "Return only a JSON object with a short summary and the next step.",
+      "prompt": "Return a JSON object with summary and next_step for a customer who was billed twice in December.",
+      "mock_output": "{\"summary\": \"The customer was billed twice for the December order.\", \"next_step\": \"Raise a billing review and email the customer today.\"}",
+      "assertions": {
+        "json_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["summary", "next_step"],
+          "properties": {
+            "summary": {"type": "string", "minLength": 10},
+            "next_step": {"type": "string", "minLength": 10}
+          }
+        }
+      }
+    },
+    {
+      "id": "apology-tone",
+      "tags": ["support", "tone", "localisation"],
+      "rubric": "Apologise in British English, stay polite, and keep the reply to a few lines.",
+      "prompt": "Apologise for a late dispatch and tell the customer we will prioritise the order.",
+      "mock_output": "Please check your account email for the receipt. We apologise for the delay and will prioritise your request.",
+      "assertions": {
+        "required_keywords": ["please", "apologise", "prioritise"],
+        "forbidden_keywords": ["whatever", "organize"],
+        "max_lines": 3,
+        "disallow_trailing_whitespace": true,
+        "min_chars": 40
+      }
+    }
+  ]
+}
