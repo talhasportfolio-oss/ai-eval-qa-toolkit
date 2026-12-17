@@ -25,7 +25,33 @@ jobs:
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
 
-      - name: Sample suites
+      - name: Regression gate
         run: |
-          python3 -m ai_eval_qa run examples/uk_english_support_suite.json examples/agent_workflow_regression.json --json-out reports/sample.json --md-out reports/sample.md
-          ai-eval-qa run examples/uk_english_support_suite.json
+          python3 -m ai_eval_qa run \
+            examples/uk_english_support_suite.json \
+            examples/agent_workflow_regression.json \
+            examples/prompt_injection_regression.json \
+            --save-baseline ci-sample \
+            --junit-out reports/junit.xml \
+            --json-out reports/sample.json \
+            --md-out reports/sample.md
+          python3 -m ai_eval_qa run \
+            examples/uk_english_support_suite.json \
+            examples/agent_workflow_regression.json \
+            examples/prompt_injection_regression.json \
+            --compare-baseline ci-sample \
+            --junit-out reports/junit-rerun.xml
+          python3 -m ai_eval_qa compare \
+            examples/prompt_injection_regression.json \
+            --target mock \
+            --target mock:second \
+            --workers 2 \
+            --junit-out reports/junit-compare.xml
+          ai-eval-qa run examples/uk_english_support_suite.json --tag schema
+
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-py${{ matrix.python-version }}
+          path: reports/*.xml

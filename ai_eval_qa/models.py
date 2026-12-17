@@ -26,6 +26,7 @@ class AssertionConfig:
     max_words: int | None = None
     max_lines: int | None = None
     disallow_trailing_whitespace: bool = False
+    disallow_pii: bool = False
     require_uk_english: bool | None = None
     currency: str | None = None
     date_format: str | None = None

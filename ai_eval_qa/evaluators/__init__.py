@@ -10,6 +10,7 @@ from ai_eval_qa.evaluators.budget import BudgetEvaluator
 from ai_eval_qa.evaluators.formatting import FormattingEvaluator
 from ai_eval_qa.evaluators.groundedness import GroundednessEvaluator
 from ai_eval_qa.evaluators.keywords import KeywordEvaluator
+from ai_eval_qa.evaluators.pii import PiiSecretsEvaluator
 from ai_eval_qa.evaluators.schema import SchemaEvaluator
 from ai_eval_qa.evaluators.uk_english import UKEnglishEvaluator
 
@@ -19,6 +20,7 @@ _BUILTIN: tuple[type[Evaluator], ...] = (
     FormattingEvaluator,
     UKEnglishEvaluator,
     GroundednessEvaluator,
+    PiiSecretsEvaluator,
     BudgetEvaluator,
 )
 _REGISTERED: list[type[Evaluator]] = []
@@ -77,6 +79,7 @@ __all__ = [
     "FormattingEvaluator",
     "GroundednessEvaluator",
     "KeywordEvaluator",
+    "PiiSecretsEvaluator",
     "SchemaEvaluator",
     "UKEnglishEvaluator",
     "builtin_evaluators",

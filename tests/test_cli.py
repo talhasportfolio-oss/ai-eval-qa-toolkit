@@ -27,7 +27,7 @@ AGENT = ROOT / "examples" / "agent_workflow_regression.json"
 
 class CLITests(unittest.TestCase):
     def test_version_and_evaluator_list(self) -> None:
-        self.assertEqual(__version__, "0.1.0")
+        self.assertEqual(__version__, "0.2.0")
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             code = main(["evaluators"])
@@ -42,7 +42,7 @@ class CLITests(unittest.TestCase):
             text=True,
         )
         self.assertEqual(version.returncode, 0)
-        self.assertIn("0.1.0", version.stdout)
+        self.assertIn("0.2.0", version.stdout)
 
     def test_sample_suites_pass_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -72,6 +72,8 @@ class CLITests(unittest.TestCase):
             self.assertIn("UK English customer support", completed.stdout)
             self.assertIn("Agent workflow regression", completed.stdout)
             self.assertIn("Overall 9/9 passed (100.0%)", completed.stdout)
+            self.assertIn("Latency p50 12 ms, p95 12 ms", completed.stdout)
+            self.assertIn("Estimated cost £0.0000 ($0.0000), 743 tokens", completed.stdout)
             payload = json.loads(json_path.read_text(encoding="utf-8"))
             self.assertTrue(payload["passed"])
             self.assertEqual(payload["summary"]["cases"], 9)

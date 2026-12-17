@@ -52,6 +52,8 @@ class ReporterTests(unittest.TestCase):
         self.assertIn("keywords.required", text)
         self.assertIn("Huddersfield", text)
         self.assertIn("Overall 1/2 passed (50.0%)", text)
+        self.assertIn("Latency p50", text)
+        self.assertIn("Estimated cost", text)
 
     def test_json_and_markdown_round_trip(self) -> None:
         report = run_suites([_suite()], MockAdapter())

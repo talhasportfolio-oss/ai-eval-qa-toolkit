@@ -16,4 +16,6 @@ venv/
 htmlcov/
 reports/
 *.log
+.ai_eval_qa.db
+.ai_eval_qa.db-*
 .DS_Store

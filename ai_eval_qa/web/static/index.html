@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ai-eval-qa</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var theme = "light";
+      try {
+        var stored = localStorage.getItem("ai-eval-qa-theme");
+        if (stored === "dark" || stored === "light") theme = stored;
+        else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) theme = "dark";
+      } catch (err) {
+        theme = "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>ai-eval-qa</h1>
+      <p class="lede">Local history for prompt runs. Pick a run, or compare two.</p>
+    </div>
+    <button type="button" id="theme-toggle">Dark</button>
+  </header>
+
+  <div class="layout">
+    <aside>
+      <section>
+        <h2>Runs</h2>
+        <div id="run-list" class="run-list"></div>
+      </section>
+      <section>
+        <h2>Baselines</h2>
+        <div id="baseline-list" class="baseline-list"></div>
+      </section>
+    </aside>
+
+    <main>
+      <div class="tabs" role="tablist">
+        <button type="button" id="tab-run" class="tab is-active" role="tab">Run</button>
+        <button type="button" id="tab-compare" class="tab" role="tab">Compare</button>
+      </div>
+
+      <section id="view-run">
+        <div id="run-empty" class="empty">No runs yet. From the repo: <code>ai-eval-qa run examples/uk_english_support_suite.json</code></div>
+        <div id="run-detail" hidden>
+          <div id="summary-cards" class="cards"></div>
+          <div class="filters">
+            <label>Status
+              <select id="filter-status">
+                <option value="">All</option>
+                <option value="pass">Passed</option>
+                <option value="fail">Failed</option>
+              </select>
+            </label>
+            <label>Locale <select id="filter-locale"><option value="">All</option></select></label>
+            <label>Tag <select id="filter-tag"><option value="">All</option></select></label>
+            <label>Evaluator <select id="filter-evaluator"><option value="">All</option></select></label>
+            <span id="filter-count" class="muted"></span>
+          </div>
+          <div class="table-wrap">
+            <table id="cases">
+              <thead>
+                <tr>
+                  <th>Case</th>
+                  <th>Locale</th>
+                  <th>Tags</th>
+                  <th>Checks</th>
+                  <th>Result</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-compare" hidden>
+        <div class="compare-controls">
+          <label>Base
+            <select id="compare-base"></select>
+          </label>
+          <label>Head
+            <select id="compare-head"></select>
+          </label>
+          <label>Max pass-rate drop
+            <input id="compare-drop" type="number" min="0" max="1" step="0.01" value="0">
+          </label>
+          <label>Max p95 increase
+            <input id="compare-p95" type="number" min="0" step="0.05" value="0.2">
+          </label>
+          <button type="button" id="compare-go">Compare</button>
+        </div>
+        <div id="compare-result"></div>
+      </section>
+
+      <p id="page-error" class="error" hidden></p>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

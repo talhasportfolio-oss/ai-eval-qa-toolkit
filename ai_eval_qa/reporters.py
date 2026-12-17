@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
 from ai_eval_qa import __version__
 from ai_eval_qa.models import CheckResult
+from ai_eval_qa.pricing import estimate_run_cost, format_cost
 from ai_eval_qa.runner import CaseResult, RunReport, SuiteResult
+from ai_eval_qa.stats import percentile
 
 
 def format_report(report: RunReport) -> str:
@@ -45,6 +48,9 @@ def format_report(report: RunReport) -> str:
     total = len(report.cases)
     rate = report.pass_rate * 100
     lines.append(f"Overall {report.passed_count}/{total} passed ({rate:.1f}%)")
+    if report.cases:
+        lines.append(latency_line(report))
+        lines.append(cost_line(report))
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -62,6 +68,7 @@ def report_to_dict(report: RunReport) -> dict[str, Any]:
             "failed": len(report.cases) - report.passed_count,
             "pass_rate": round(report.pass_rate, 4),
         },
+        "estimate": _estimate_dict(report),
         "suites": [_suite_dict(suite) for suite in report.suites],
     }
 
@@ -95,8 +102,13 @@ def format_markdown(report: RunReport) -> str:
         f"- Passed: {report.passed_count}",
         f"- Failed: {failed}",
         f"- Pass rate: {report.pass_rate * 100:.1f}%",
-        "",
     ]
+    if report.cases:
+        p50, p95 = _latency_pair(report)
+        lines.append(f"- p50 latency: {p50:.0f} ms")
+        lines.append(f"- p95 latency: {p95:.0f} ms")
+        lines.append(f"- Estimated cost: {format_cost(estimate_run_cost(report), note_fallback=True)}")
+    lines.append("")
     for suite in report.suites:
         lines.append(f"## {suite.name}")
         lines.append("")
@@ -184,6 +196,151 @@ def _check_dict(check: CheckResult) -> dict[str, Any]:
         "severity": check.severity,
         "message": check.message,
     }
+
+
+def latency_line(report: RunReport) -> str:
+    """One line with p50 and p95 for the terminal summary."""
+    p50, p95 = _latency_pair(report)
+    return f"Latency p50 {p50:.0f} ms, p95 {p95:.0f} ms"
+
+
+def cost_line(report: RunReport) -> str:
+    """One line with the GBP/USD estimate and the token total."""
+    estimate = estimate_run_cost(report)
+    tokens = estimate.prompt_tokens + estimate.completion_tokens
+    return f"Estimated cost {format_cost(estimate, note_fallback=True)}, {tokens} tokens"
+
+
+def format_matrix(reports: list[RunReport]) -> str:
+    """Return the comparison table printed by ``ai-eval-qa compare``."""
+    headers = ("Target", "Pass rate", "Failed", "p50", "p95", "Est. cost")
+    rows: list[tuple[str, ...]] = []
+    failed_lines: list[str] = []
+    for report in reports:
+        total = len(report.cases)
+        failed = total - report.passed_count
+        p50, p95 = _latency_pair(report)
+        label = f"{report.adapter} ({report.model})"
+        rows.append(
+            (
+                label,
+                f"{report.pass_rate * 100:.1f}%",
+                str(failed),
+                f"{p50:.0f} ms",
+                f"{p95:.0f} ms",
+                format_cost(estimate_run_cost(report), note_fallback=True),
+            )
+        )
+        if failed:
+            ids = [case.case_id for case in report.cases if not case.passed]
+            failed_lines.append(f"  {label}: {', '.join(ids)}")
+    widths = [len(header) for header in headers]
+    for row in rows:
+        for index, cell in enumerate(row):
+            widths[index] = max(widths[index], len(cell))
+    lines = [_format_row(headers, widths), _format_row(tuple("-" * width for width in widths), widths)]
+    lines.extend(_format_row(row, widths) for row in rows)
+    if failed_lines:
+        lines.append("")
+        lines.append("Failed cases")
+        lines.extend(failed_lines)
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_junit(report_or_reports: RunReport | list[RunReport], path: str | Path) -> None:
+    """Write JUnit XML so a CI job can treat eval cases like any other tests."""
+    reports = report_or_reports if isinstance(report_or_reports, list) else [report_or_reports]
+    suites: list[ET.Element] = []
+    total_tests = 0
+    total_failures = 0
+    total_errors = 0
+    total_time = 0.0
+    for report in reports:
+        for suite in report.suites:
+            suite_failures = 0
+            suite_errors = 0
+            suite_time = sum(case.latency_ms for case in suite.cases) / 1000.0
+            element = ET.Element(
+                "testsuite",
+                {
+                    "name": f"{report.adapter} | {report.model} | {suite.name}",
+                    "tests": str(len(suite.cases)),
+                    "failures": "0",
+                    "errors": "0",
+                    "time": f"{suite_time:.3f}",
+                },
+            )
+            for case in suite.cases:
+                case_el = ET.SubElement(
+                    element,
+                    "testcase",
+                    {
+                        "name": case.case_id,
+                        "classname": suite.name,
+                        "time": f"{case.latency_ms / 1000.0:.3f}",
+                    },
+                )
+                if case.error:
+                    suite_errors += 1
+                    error = ET.SubElement(
+                        case_el,
+                        "error",
+                        {"type": "adapter", "message": _one_line(case.error)},
+                    )
+                    error.text = case.error
+                elif not case.passed:
+                    suite_failures += 1
+                    failed = [check for check in case.checks if not check.passed]
+                    message = "; ".join(f"{check.name}: {check.message}" for check in failed) or "Case failed."
+                    failure = ET.SubElement(
+                        case_el,
+                        "failure",
+                        {"type": "assertion", "message": _one_line(message)},
+                    )
+                    failure.text = "\n".join(f"{check.name}: {check.message}" for check in failed)
+            element.set("failures", str(suite_failures))
+            element.set("errors", str(suite_errors))
+            suites.append(element)
+            total_tests += len(suite.cases)
+            total_failures += suite_failures
+            total_errors += suite_errors
+            total_time += suite_time
+    root = ET.Element(
+        "testsuites",
+        {
+            "name": "ai-eval-qa",
+            "tests": str(total_tests),
+            "failures": str(total_failures),
+            "errors": str(total_errors),
+            "time": f"{total_time:.3f}",
+        },
+    )
+    for element in suites:
+        root.append(element)
+    ET.indent(root, space="  ")
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n")
+
+
+def _estimate_dict(report: RunReport) -> dict[str, Any]:
+    p50, p95 = _latency_pair(report)
+    payload = estimate_run_cost(report).as_dict()
+    payload["p50_latency_ms"] = round(p50, 3)
+    payload["p95_latency_ms"] = round(p95, 3)
+    return payload
+
+
+def _latency_pair(report: RunReport) -> tuple[float, float]:
+    values = [case.latency_ms for case in report.cases]
+    return percentile(values, 50), percentile(values, 95)
+
+
+def _one_line(text: str, limit: int = 240) -> str:
+    compact = " ".join(text.split())
+    if len(compact) <= limit:
+        return compact
+    return compact[: limit - 1] + "…"
 
 
 def _cell(value: str) -> str:
